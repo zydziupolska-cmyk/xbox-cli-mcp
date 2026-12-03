@@ -1,0 +1,35 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.zydziupolska-cmyk/xbox-cli-mcp",
+  "description": "Safe MCP server for the XBOX CLI: Partner Center, XBOX services and PlayFab. Read-only by default.",
+  "repository": {
+    "url": "https://github.com/zydziupolska-cmyk/xbox-cli-mcp",
+    "source": "github"
+  },
+  "version": "0.1.0",
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "xbox-cli-mcp",
+      "version": "0.1.0",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "XBOX_MCP_MODE",
+          "description": "read-only (default), write, or full",
+          "isRequired": false,
+          "isSecret": false,
+          "default": "read-only"
+        },
+        {
+          "name": "XBOX_MCP_BIN",
+          "description": "Path to the xbox CLI, if it is not on PATH",
+          "isRequired": false,
+          "isSecret": false
+        }
+      ]
+    }
+  ]
+}

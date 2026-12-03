@@ -1,0 +1,51 @@
+{
+  "name": "xbox-cli-mcp",
+  "version": "0.1.0",
+  "description": "MCP server for the XBOX CLI: Partner Center, XBOX services and PlayFab for AI agents, read-only by default.",
+  "mcpName": "io.github.zydziupolska-cmyk/xbox-cli-mcp",
+  "author": "Dynomic.pro (https://dynomic.pro)",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/zydziupolska-cmyk/xbox-cli-mcp.git"
+  },
+  "homepage": "https://github.com/zydziupolska-cmyk/xbox-cli-mcp#readme",
+  "bugs": {
+    "url": "https://github.com/zydziupolska-cmyk/xbox-cli-mcp/issues"
+  },
+  "keywords": [
+    "mcp",
+    "xbox",
+    "playfab",
+    "partner-center",
+    "gamedev",
+    "ai-agents"
+  ],
+  "type": "module",
+  "bin": {
+    "xbox-cli-mcp": "dist/index.js"
+  },
+  "main": "dist/index.js",
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsc",
+    "test": "npm run build && node --test test/*.test.mjs",
+    "start": "node dist/index.js",
+    "prepublishOnly": "npm test"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "typescript": "^5.9.3"
+  }
+}
