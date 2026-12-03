@@ -1,6 +1,6 @@
 {
   "name": "xbox-cli-mcp",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "MCP server for the XBOX CLI: Partner Center, XBOX services and PlayFab for AI agents, read-only by default.",
   "mcpName": "io.github.zydziupolska-cmyk/xbox-cli-mcp",
   "author": "Krystian Żydanowicz (https://dynomic.pro)",

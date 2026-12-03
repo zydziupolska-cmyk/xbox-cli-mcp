@@ -38,12 +38,32 @@ after(async () => {
   await Promise.all([ro, rw, full].map((s) => s.client.close()));
 });
 
-test("read-only mode hides xbox_change", async () => {
+test("every mode lists xbox_change; read-only refuses it", async () => {
   const names = (await ro.client.listTools()).tools.map((t) => t.name);
-  assert.ok(names.includes("xbox_read"));
-  assert.ok(!names.includes("xbox_change"));
-  const rwNames = (await rw.client.listTools()).tools.map((t) => t.name);
-  assert.ok(rwNames.includes("xbox_change"));
+  for (const n of ["xbox_read", "xbox_change", "xbox_auth_logout"]) assert.ok(names.includes(n), n);
+  const r = await call(ro.client, "xbox_change", {
+    command: "playtest publish",
+    args: ["abc", "--store-id", "9N0000000000"],
+    summary: "Publish playtest abc, approved by user",
+    confirm: true,
+  });
+  assert.equal(r.isError, true);
+  assert.equal(body(r).changed, false);
+  assert.match(body(r).howToEnable, /XBOX_MCP_MODE=write/);
+});
+
+test("classify says whether the mode allows a command", async () => {
+  const ro_ = body(await call(ro.client, "xbox_classify", { command: "playtest publish", args: ["abc"] }));
+  assert.equal(ro_.tool, "xbox_change");
+  assert.equal(ro_.allowedNow, false);
+  const rw_ = body(await call(rw.client, "xbox_classify", { command: "playtest publish", args: ["abc"] }));
+  assert.equal(rw_.allowedNow, true);
+});
+
+test("logout runs", async () => {
+  const r = await call(ro.client, "xbox_auth_logout");
+  assert.equal(r.isError, false);
+  assert.deepEqual(body(r).data.argv, ["auth", "logout", "--no-input"]);
 });
 
 test("change tool is annotated destructive, read tool read-only", async () => {
@@ -160,7 +180,9 @@ test("classify explains without running", async () => {
   const r = await call(rw.client, "xbox_classify", { command: "game create", args: ["--name", "X"] });
   const d = body(r);
   assert.equal(d.kind, "irreversible");
-  assert.equal(d.tool, null);
+  assert.equal(d.tool, "xbox_change");
+  assert.equal(d.allowedNow, false);
+  assert.match(d.howToEnable, /full/);
 });
 
 test("help and skill", async () => {

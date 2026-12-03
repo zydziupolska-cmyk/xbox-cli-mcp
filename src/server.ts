@@ -11,7 +11,7 @@ import {
 } from "./safety.js";
 import { audit, redactArgs, type RunnerOptions, type RunResult, runXbox } from "./runner.js";
 
-export const VERSION = "0.1.1";
+export const VERSION = "0.1.2";
 
 function reply(result: RunResult, extra: Record<string, unknown> = {}) {
   const body: Record<string, unknown> = { ...extra, exitCode: result.exitCode };
@@ -28,33 +28,38 @@ function reply(result: RunResult, extra: Record<string, unknown> = {}) {
 
 function refuse(message: string, extra: Record<string, unknown> = {}) {
   return {
-    content: [{ type: "text" as const, text: JSON.stringify({ refused: true, message, ...extra }, null, 2) }],
+    content: [{ type: "text" as const, text: JSON.stringify({ refused: true, changed: false, message, ...extra }, null, 2) }],
     isError: true,
   };
 }
 
 const commandSchema = z
   .string()
-  .describe('Command path without "xbox" and without options, e.g. "playtest list" or "playfab mps build list".');
+  .describe('Command path without "xbox" and without options, e.g. "playtest list" or "playfab mps build list". xbox_help lists the commands.');
 const argsSchema = z
   .array(z.string())
   .default([])
-  .describe('Options and values, one per item, e.g. ["--store-id", "9N0000000000"]. Never --output, --no-input or --confirm.');
+  .describe('Options and values, one per item, e.g. ["--store-id", "9N0000000000"]. Never --output, --no-input or --confirm: the server sets those.');
+const sellerSchema = z.string().optional().describe("Partner Center seller ID. Defaults to the saved seller (xbox_context_get).");
 
 const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true } as const;
+
+const ENABLE: Record<Mode, string> = {
+  "read-only": "The user can allow changes by restarting this server with XBOX_MCP_MODE=write (or full for irreversible commands).",
+  write: "Irreversible commands need XBOX_MCP_MODE=full; the user can also run them in a terminal.",
+  full: "",
+};
 
 export function createServer(opts: RunnerOptions, mode: Mode): McpServer {
   const server = new McpServer(
     { name: "xbox-cli", version: VERSION },
     {
       instructions: [
-        "Tools for the XBOX CLI (`xbox`): Partner Center games, sandboxes, playtests and test accounts, XBOX services configuration, and PlayFab.",
-        "Start with xbox_auth_status, then xbox_context_get to see which seller and titles are the defaults. Confirm the title with the user once before anything substantive.",
-        "Read xbox_help for a command before running it: the installed CLI is the authority on its options. Read the xbox://skill resource (or xbox_skill) once per session.",
-        `This server runs in '${mode}' mode.` +
-          (mode === "read-only"
-            ? " Only reads are available; tell the user to set XBOX_MCP_MODE=write if they want changes."
-            : " Before xbox_change, tell the user exactly what will change and on which title or seller, and wait for approval."),
+        "Tools for Microsoft's XBOX CLI (`xbox`): Partner Center games, sellers, sandboxes, playtests and test accounts; XBOX services configuration; PlayFab.",
+        "Start with xbox_auth_status (sign in with xbox_auth_login if needed), then xbox_context_get to see the default seller and titles. Confirm the title with the user once before anything substantive.",
+        "For common lookups use xbox_seller_list, xbox_game_list, xbox_sandbox_list and xbox_playtest_list. For any other read, look the command up with xbox_help and run it with xbox_read.",
+        "To change something: xbox_help for the command, xbox_classify to see whether it can be undone, tell the user exactly what will change on which title, seller and sandbox, get approval, then xbox_change.",
+        `This server runs in '${mode}' mode.` + (ENABLE[mode] ? ` ${ENABLE[mode]}` : " All commands are allowed after user approval."),
       ].join("\n"),
     },
   );
@@ -75,7 +80,8 @@ export function createServer(opts: RunnerOptions, mode: Mode): McpServer {
     "xbox_skill",
     {
       title: "Read the XBOX CLI agent skill",
-      description: "Returns `xbox --skill`: where to start common tasks and where to find how XBOX services behave. Read once per session.",
+      description:
+        "Returns the agent guide built into the installed XBOX CLI (`xbox --skill`): which command starts each common task and where the XBOX documentation explains how the services behave. Read it once per session, before the first substantive task. Changes nothing.",
       annotations: READ_ONLY,
     },
     async () => reply(await runXbox(opts, ["--skill"], { interactive: true })),
@@ -86,8 +92,8 @@ export function createServer(opts: RunnerOptions, mode: Mode): McpServer {
     {
       title: "Help for an XBOX CLI command",
       description:
-        "Shows the installed CLI's Help for a command: its options, output, exit codes, and a SAFETY section saying whether it reads or changes something. Omit command for the top-level list.",
-      inputSchema: { command: z.string().optional().describe('e.g. "playtest create" or "playfab mps build"') },
+        "Returns the installed CLI's Help for a command: its options, output, exit codes, and a SAFETY section saying whether it reads or changes something. Use it before running any command through xbox_read or xbox_change, because the installed CLI is the authority on its options. Omit command to list all commands. Changes nothing.",
+      inputSchema: { command: z.string().optional().describe('e.g. "playtest create" or "playfab mps build". Omit for the top-level list.') },
       annotations: READ_ONLY,
     },
     async ({ command }) => {
@@ -102,7 +108,8 @@ export function createServer(opts: RunnerOptions, mode: Mode): McpServer {
     "xbox_auth_status",
     {
       title: "Sign-in status",
-      description: 'Whether someone is signed in to the XBOX CLI, and as whom. {"signedIn":false} means nobody is.',
+      description:
+        'Returns whether someone is signed in to the XBOX CLI and as whom, e.g. {"signedIn":true,"username":"dev@studio.com"}; {"signedIn":false} means nobody is. Call it first in a session. Changes nothing.',
       annotations: READ_ONLY,
     },
     async () => reply(await runXbox(opts, ["auth", "status"])),
@@ -113,7 +120,7 @@ export function createServer(opts: RunnerOptions, mode: Mode): McpServer {
     {
       title: "Sign in (opens a browser)",
       description:
-        "Opens the system browser on the user's machine to sign in with Microsoft Entra ID. Only call when xbox_auth_status says nobody is signed in, and tell the user to finish the sign-in in the browser.",
+        "Opens the system browser on the user's machine to sign in to the XBOX CLI with Microsoft Entra ID, and waits until the sign-in finishes. Use it only when xbox_auth_status reports signedIn:false, and tell the user to complete the sign-in in their browser. Changes only local sign-in state.",
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     },
     async () => {
@@ -124,11 +131,27 @@ export function createServer(opts: RunnerOptions, mode: Mode): McpServer {
   );
 
   server.registerTool(
+    "xbox_auth_logout",
+    {
+      title: "Sign out",
+      description:
+        "Signs the XBOX CLI out on this machine and removes its cached credentials. Use it when the user asks to sign out or to switch accounts (then xbox_auth_login). Changes only local sign-in state; nothing in Partner Center.",
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    async () => {
+      const r = await runXbox(opts, ["auth", "logout"]);
+      await audit(opts, { tool: "xbox_auth_logout", exitCode: r.exitCode });
+      return reply(r);
+    },
+  );
+
+  server.registerTool(
     "xbox_context_get",
     {
       title: "Saved defaults",
-      description: "Saved default seller, title, sandbox and PlayFab title that commands use when no flag is passed.",
-      inputSchema: { profile: z.string().optional() },
+      description:
+        "Returns the saved defaults (seller ID, XBOX title ID, sandbox ID, PlayFab title ID) that commands use when no flag is passed. Check it before any change, so you know which title and sandbox the change would hit. Changes nothing.",
+      inputSchema: { profile: z.string().optional().describe("Profile name. Defaults to XBOX_PROFILE, then 'default'.") },
       annotations: READ_ONLY,
     },
     async ({ profile }) => reply(await runXbox(opts, ["context", "get", ...(profile ? ["--profile", profile] : [])])),
@@ -139,11 +162,11 @@ export function createServer(opts: RunnerOptions, mode: Mode): McpServer {
     {
       title: "Save a default",
       description:
-        "Saves a default for later commands (local CLI state only). Keys: seller-id, title-id, sandbox-id, playfab-title-id. Changing a default changes what later commands act on, so say so to the user.",
+        "Saves a default seller ID, title ID, sandbox ID or PlayFab title ID for later commands. Changes only local CLI state, but every later command without that flag will act on the new value, so tell the user what it now points at.",
       inputSchema: {
-        key: z.enum(["seller-id", "title-id", "sandbox-id", "playfab-title-id"]),
-        value: z.string().min(1),
-        profile: z.string().optional(),
+        key: z.enum(["seller-id", "title-id", "sandbox-id", "playfab-title-id"]).describe("Which default to save."),
+        value: z.string().min(1).describe("The ID, e.g. a seller ID from xbox_seller_list or a title ID from xbox_game_list."),
+        profile: z.string().optional().describe("Profile name. Defaults to XBOX_PROFILE, then 'default'."),
       },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
@@ -157,10 +180,28 @@ export function createServer(opts: RunnerOptions, mode: Mode): McpServer {
 
   // ---------- curated reads ----------
 
-  const curated: Array<{ name: string; title: string; path: string[]; description: string; flags?: Record<string, string> }> = [
-    { name: "xbox_seller_list", title: "List sellers", path: ["seller", "list"], description: "Partner Center sellers available to the signed-in user." },
-    { name: "xbox_game_list", title: "List games", path: ["game", "list"], description: "The seller's games with their Store IDs and XBOX title IDs. Can take a minute for large sellers." },
-    { name: "xbox_sandbox_list", title: "List sandboxes", path: ["sandbox", "list"], description: "The seller's XBOX sandboxes." },
+  const curated: Array<{ name: string; title: string; path: string[]; description: string }> = [
+    {
+      name: "xbox_seller_list",
+      title: "List sellers",
+      path: ["seller", "list"],
+      description:
+        "Lists the Partner Center sellers (developer accounts) the signed-in user belongs to, with their seller IDs. Use it to find the seller ID for other commands or for xbox_context_set. Changes nothing.",
+    },
+    {
+      name: "xbox_game_list",
+      title: "List games",
+      path: ["game", "list"],
+      description:
+        "Lists a seller's games with their names, Store IDs (e.g. 9N0000000000) and XBOX title IDs (e.g. 1234ABCD), which most other commands need. Can take a minute for sellers with many games. Changes nothing.",
+    },
+    {
+      name: "xbox_sandbox_list",
+      title: "List sandboxes",
+      path: ["sandbox", "list"],
+      description:
+        "Lists a seller's XBOX sandboxes (development environments such as ABCD.1, plus CERT and RETAIL) with their IDs. Use it to pick the sandbox for XBOX services configuration and test accounts. Changes nothing.",
+    },
   ];
   for (const c of curated) {
     server.registerTool(
@@ -168,7 +209,7 @@ export function createServer(opts: RunnerOptions, mode: Mode): McpServer {
       {
         title: c.title,
         description: c.description,
-        inputSchema: { seller_id: z.string().optional().describe("Defaults to the saved seller."), args: argsSchema },
+        inputSchema: { seller_id: sellerSchema, args: argsSchema },
         annotations: READ_ONLY,
       },
       async ({ seller_id, args }) => {
@@ -182,8 +223,13 @@ export function createServer(opts: RunnerOptions, mode: Mode): McpServer {
     "xbox_playtest_list",
     {
       title: "List playtests",
-      description: "Playtests of one game, by Store ID or XBOX title ID.",
-      inputSchema: { store_id: z.string().optional(), title_id: z.string().optional(), args: argsSchema },
+      description:
+        "Lists the playtests of one game with their IDs, names, status (Draft, Scheduled, Live) and dates. Pass the game's Store ID or XBOX title ID from xbox_game_list. Changes nothing.",
+      inputSchema: {
+        store_id: z.string().optional().describe("Store ID of the game, e.g. 9N0000000000."),
+        title_id: z.string().optional().describe("XBOX title ID of the game, e.g. 1234ABCD. Used when store_id is omitted."),
+        args: argsSchema,
+      },
       annotations: READ_ONLY,
     },
     async ({ store_id, title_id, args }) => {
@@ -201,21 +247,23 @@ export function createServer(opts: RunnerOptions, mode: Mode): McpServer {
     {
       title: "Check what a command would do",
       description:
-        "Without running anything, says whether a command reads or changes state, whether it can be undone, which tool can run it in this server's mode, and the exact command line.",
+        "Without running anything, reports whether an XBOX CLI command reads or changes state, whether the change can be undone, which tool runs it (xbox_read or xbox_change), whether this server's mode allows it, and the exact command line. Use it before proposing any change to the user.",
       inputSchema: { command: commandSchema, args: argsSchema },
       annotations: { ...READ_ONLY, openWorldHint: false },
     },
     async ({ command, args }) => {
       const path = parseCommand(command);
       const c = classify(path, args);
-      const tool = allowedInRead(c.kind) ? "xbox_read" : allowedInChange(c.kind, mode) ? "xbox_change" : null;
+      const tool = c.kind === "blocked" ? null : allowedInRead(c.kind) ? "xbox_read" : "xbox_change";
+      const allowedNow = tool === "xbox_read" || (tool === "xbox_change" && allowedInChange(c.kind, mode));
       const body = {
         ...c,
         mode,
         tool,
+        allowedNow,
         needsConfirm: needsConfirmFlag(path, args),
         commandLine: ["xbox", ...path, ...args, "--no-input", "--output", "json-compact"].join(" "),
-        ...(tool ? {} : { why: c.kind === "irreversible" ? "Needs XBOX_MCP_MODE=full." : c.kind === "blocked" ? c.reason : "Needs XBOX_MCP_MODE=write." }),
+        ...(allowedNow ? {} : { howToEnable: c.kind === "blocked" ? c.reason : c.kind === "irreversible" ? "Needs XBOX_MCP_MODE=full." : "Needs XBOX_MCP_MODE=write." }),
       };
       return { content: [{ type: "text" as const, text: JSON.stringify(body, null, 2) }] };
     },
@@ -226,7 +274,7 @@ export function createServer(opts: RunnerOptions, mode: Mode): McpServer {
     {
       title: "Run a read-only XBOX CLI command",
       description:
-        "Runs any XBOX CLI command that only reads (list, get, status, diff, history, download, …), including `playfab api` with a Get*, List* or Search* operation. Refuses anything that changes state. Output is JSON.",
+        "Runs any XBOX CLI command that only reads: list, get, status, diff, history, download, and `playfab api` with a Get*, List* or Search* operation. Use it for reads that the xbox_*_list tools don't cover; look the command up with xbox_help first. Refuses anything that changes state. Returns the command's JSON output, or its error and what the exit code means.",
       inputSchema: { command: commandSchema, args: argsSchema },
       annotations: READ_ONLY,
     },
@@ -237,65 +285,61 @@ export function createServer(opts: RunnerOptions, mode: Mode): McpServer {
       if (!allowedInRead(c.kind)) {
         return refuse(`'${path.join(" ")}' isn't read-only: ${c.reason}`, {
           kind: c.kind,
-          hint: c.kind === "blocked" ? undefined : mode === "read-only" ? "This server is read-only." : "Use xbox_change after the user approves.",
+          hint: c.kind === "blocked" ? undefined : "Use xbox_change after the user approves.",
         });
       }
       return reply(await runXbox(opts, [...path, ...args]), { kind: c.kind });
     },
   );
 
-  if (mode !== "read-only") {
-    server.registerTool(
-      "xbox_change",
-      {
-        title: "Run an XBOX CLI command that changes something",
-        description: [
-          "Runs an XBOX CLI command that changes Partner Center, XBOX services, PlayFab, or this PC's sandbox, acting with the signed-in user's permissions, often on production titles.",
-          "Before calling: read the command's xbox_help, tell the user exactly what will change and on which title, seller and sandbox, and get their approval.",
-          "Pass confirm: true only after that approval; commands that ask for confirmation refuse without it.",
-          mode === "full"
-            ? "This server allows irreversible commands (game/sandbox create, RETAIL publishes, …). Check the docs before proposing one."
-            : "Irreversible commands (game/sandbox create, RETAIL publishes, …) are refused in this mode.",
-          "Exit code 3 means the outcome is unknown: read the state before retrying.",
-        ].join(" "),
-        inputSchema: {
-          command: commandSchema,
-          args: argsSchema,
-          summary: z.string().min(10).describe("One sentence for the audit log: what changes, on which title/seller/sandbox, and that the user approved it."),
-          confirm: z.boolean().default(false).describe("Adds --confirm. Only after the user approved this exact change."),
-        },
-        annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+  server.registerTool(
+    "xbox_change",
+    {
+      title: "Run an XBOX CLI command that changes something",
+      description: [
+        "Runs an XBOX CLI command that changes Partner Center (games, playtests, audiences, test accounts, sandboxes), XBOX services configuration, PlayFab, or this PC's sandbox, with the signed-in user's permissions, often on production titles.",
+        "Before calling: read the command's xbox_help, check it with xbox_classify, tell the user exactly what will change on which title, seller and sandbox, and get their approval. Pass confirm: true only after that approval.",
+        "Allowed by mode: read-only allows nothing (the tool explains how to enable it), write allows reversible changes, full also allows irreversible ones (game/sandbox create, RETAIL publishes).",
+        "Returns the command's output. Exit code 3 means the outcome is unknown: read the state with xbox_read before retrying.",
+      ].join(" "),
+      inputSchema: {
+        command: commandSchema,
+        args: argsSchema,
+        summary: z.string().min(10).describe("One sentence for the audit log: what changes, on which title/seller/sandbox, and that the user approved it."),
+        confirm: z.boolean().default(false).describe("Adds --confirm. Only after the user approved this exact change."),
       },
-      async ({ command, args, summary, confirm }) => {
-        const path = parseCommand(command);
-        checkArgs(args);
-        const c = classify(path, args);
-        if (allowedInRead(c.kind)) return refuse(`'${path.join(" ")}' only reads; use xbox_read.`);
-        if (!allowedInChange(c.kind, mode)) {
-          await audit(opts, { tool: "xbox_change", refused: true, kind: c.kind, argv: [...path, ...redactArgs(args)], summary });
-          return refuse(`Refused: ${c.reason}`, {
-            kind: c.kind,
-            hint: c.kind === "irreversible" ? "The user can run it in a terminal, or restart this server with XBOX_MCP_MODE=full." : undefined,
-          });
-        }
-        const needs = needsConfirmFlag(path, args);
-        if (needs && !confirm) {
-          return refuse("This command asks for confirmation. Show the user the change, then call again with confirm: true.", { kind: c.kind });
-        }
-        const argv = [...path, ...args, ...(confirm ? ["--confirm"] : [])];
-        const r = await runXbox(opts, argv);
-        await audit(opts, {
-          tool: "xbox_change",
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+    },
+    async ({ command, args, summary, confirm }) => {
+      const path = parseCommand(command);
+      checkArgs(args);
+      const c = classify(path, args);
+      if (allowedInRead(c.kind)) return refuse(`'${path.join(" ")}' only reads; use xbox_read.`);
+      if (!allowedInChange(c.kind, mode)) {
+        await audit(opts, { tool: "xbox_change", refused: true, mode, kind: c.kind, argv: [...path, ...redactArgs(args)], summary });
+        return refuse(c.kind === "blocked" ? `Refused: ${c.reason}` : `Not allowed in '${mode}' mode: ${c.reason}`, {
           kind: c.kind,
-          argv: [...path, ...redactArgs(args), ...(confirm ? ["--confirm"] : [])],
-          summary,
-          exitCode: r.exitCode,
-          durationMs: r.durationMs,
+          mode,
+          howToEnable: c.kind === "blocked" ? undefined : ENABLE[mode],
         });
-        return reply(r, { kind: c.kind });
-      },
-    );
-  }
+      }
+      const needs = needsConfirmFlag(path, args);
+      if (needs && !confirm) {
+        return refuse("This command asks for confirmation. Show the user the change, then call again with confirm: true.", { kind: c.kind });
+      }
+      const argv = [...path, ...args, ...(confirm ? ["--confirm"] : [])];
+      const r = await runXbox(opts, argv);
+      await audit(opts, {
+        tool: "xbox_change",
+        kind: c.kind,
+        argv: [...path, ...redactArgs(args), ...(confirm ? ["--confirm"] : [])],
+        summary,
+        exitCode: r.exitCode,
+        durationMs: r.durationMs,
+      });
+      return reply(r, { kind: c.kind });
+    },
+  );
 
   return server;
 }

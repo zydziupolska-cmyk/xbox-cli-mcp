@@ -67,7 +67,7 @@ Sign in once with `xbox auth login` in a terminal, or have the agent call `xbox_
 
 | `XBOX_MCP_MODE` | Reads | Changes | Irreversible changes |
 | --- | --- | --- | --- |
-| `read-only` (default) | ✓ | ✗ (`xbox_change` isn't exposed) | ✗ |
+| `read-only` (default) | ✓ | ✗ (`xbox_change` refuses and says how to enable it) | ✗ |
 | `write` | ✓ | ✓ | ✗ |
 | `full` | ✓ | ✓ | ✓ |
 
@@ -81,14 +81,14 @@ The server treats these commands as irreversible, following the CLI's [safety do
 
 | Tool | What it does |
 | --- | --- |
-| `xbox_auth_status`, `xbox_auth_login` | Sign-in state; browser sign-in |
+| `xbox_auth_status`, `xbox_auth_login`, `xbox_auth_logout` | Sign-in state; browser sign-in; sign out |
 | `xbox_context_get`, `xbox_context_set` | Saved default seller, title, sandbox and PlayFab title |
 | `xbox_seller_list`, `xbox_game_list`, `xbox_sandbox_list`, `xbox_playtest_list` | Common lookups |
 | `xbox_help` | The installed CLI's Help for any command, which is the authority on its options |
 | `xbox_skill`, resource `xbox://skill` | The CLI's built-in agent skill (`xbox --skill`) |
 | `xbox_classify` | Dry run: shows what a command would do, whether it can be undone, and which tool may run it |
 | `xbox_read` | Runs any read-only command, including `playfab api /…/Get*` |
-| `xbox_change` | Runs a change. Requires a `summary` for the audit log, and `confirm: true` for commands the CLI asks about. Only exposed in `write` and `full` modes. |
+| `xbox_change` | Runs a change. Requires a `summary` for the audit log, and `confirm: true` for commands the CLI asks about. Listed in every mode; in `read-only` it changes nothing and says how to enable it, and in `write` it refuses irreversible commands. |
 
 ## Configuration
 
