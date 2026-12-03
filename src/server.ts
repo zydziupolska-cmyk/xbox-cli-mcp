@@ -11,7 +11,7 @@ import {
 } from "./safety.js";
 import { audit, redactArgs, type RunnerOptions, type RunResult, runXbox } from "./runner.js";
 
-export const VERSION = "0.1.0";
+export const VERSION = "0.1.1";
 
 function reply(result: RunResult, extra: Record<string, unknown> = {}) {
   const body: Record<string, unknown> = { ...extra, exitCode: result.exitCode };

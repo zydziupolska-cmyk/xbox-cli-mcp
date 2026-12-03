@@ -64,11 +64,16 @@ export async function runXbox(
   argv: string[],
   { interactive = false }: { interactive?: boolean } = {},
 ): Promise<RunResult> {
-  const fullArgs = interactive ? argv : [...argv, "--no-input"];
+  const cliArgs = interactive ? argv : [...argv, "--no-input"];
+  // A JavaScript file as XBOX_MCP_BIN runs under this Node, so it works on Windows too,
+  // where a script can't be started directly.
+  const viaNode = /\.(c|m)?js$/i.test(opts.bin);
+  const file = viaNode ? process.execPath : opts.bin;
+  const fullArgs = viaNode ? [opts.bin, ...cliArgs] : cliArgs;
   const started = Date.now();
   return new Promise((resolve) => {
     const child = execFile(
-      opts.bin,
+      file,
       fullArgs,
       {
         timeout: opts.timeoutMs,
