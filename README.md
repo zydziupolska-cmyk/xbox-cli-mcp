@@ -1,5 +1,5 @@
 # xbox-cli-mcp
-
+[![Glama MCP server](https://glama.ai/mcp/servers/zydziupolska-cmyk/xbox-cli-mcp/badges/score.svg)](https://glama.ai/mcp/servers/zydziupolska-cmyk/xbox-cli-mcp)
 An MCP server for the [XBOX CLI](https://github.com/xbox/cli). It gives Claude, Cursor, VS Code and any other MCP client safe access to Partner Center (games, sandboxes, playtests, test accounts), XBOX services configuration and PlayFab.
 
 > Unofficial community project. It is not affiliated with or endorsed by Microsoft. XBOX is a trademark of Microsoft.
