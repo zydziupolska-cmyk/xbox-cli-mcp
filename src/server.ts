@@ -11,7 +11,7 @@ import {
 } from "./safety.js";
 import { audit, redactArgs, type RunnerOptions, type RunResult, runXbox } from "./runner.js";
 
-export const VERSION = "0.1.2";
+export const VERSION = "0.1.3";
 
 function reply(result: RunResult, extra: Record<string, unknown> = {}) {
   const body: Record<string, unknown> = { ...extra, exitCode: result.exitCode };
@@ -247,7 +247,7 @@ export function createServer(opts: RunnerOptions, mode: Mode): McpServer {
     {
       title: "Check what a command would do",
       description:
-        "Without running anything, reports whether an XBOX CLI command reads or changes state, whether the change can be undone, which tool runs it (xbox_read or xbox_change), whether this server's mode allows it, and the exact command line. Use it before proposing any change to the user.",
+        "Use this when the user asks what a command would do, whether it is safe, or whether it can be undone, and before proposing any change. Without running anything, it reports whether an XBOX CLI command reads or changes state, whether the change can be undone, which tool runs it (xbox_read or xbox_change), whether this server's mode allows it, and the exact command line. xbox_help explains the command's options; this tool tells you what this server will let it do.",
       inputSchema: { command: commandSchema, args: argsSchema },
       annotations: { ...READ_ONLY, openWorldHint: false },
     },

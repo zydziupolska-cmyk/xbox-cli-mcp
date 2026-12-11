@@ -27,7 +27,8 @@ The XBOX CLI acts with your permissions, which usually means admin rights on pro
 
 - Node.js 20+
 - The XBOX CLI, installed and on your PATH: `winget install XBOX.cli` on Windows, or the [install script](https://github.com/xbox/cli/blob/main/docs/installation.md) on macOS and Linux
-- A Partner Center account. PlayFab commands also need Admin permission on the title.
+- For Partner Center and XBOX services commands: a Microsoft account that is a user of a Partner Center seller.
+- For PlayFab commands: a Microsoft account with Admin permission on the PlayFab title. **No Partner Center seller is needed** for PlayFab (tested, see below), and a PlayFab developer account is free.
 
 ## Install
 
@@ -39,6 +40,8 @@ No install step is needed: MCP clients run it with `npx`.
 claude mcp add xbox -- npx -y xbox-cli-mcp
 # allow changes:
 claude mcp add xbox -e XBOX_MCP_MODE=write -- npx -y xbox-cli-mcp
+# native Windows: npx has to go through cmd
+claude mcp add xbox -- cmd /c npx -y xbox-cli-mcp
 ```
 
 ### Claude Desktop, Cursor, VS Code (`mcpServers` JSON)
@@ -54,6 +57,10 @@ claude mcp add xbox -e XBOX_MCP_MODE=write -- npx -y xbox-cli-mcp
   }
 }
 ```
+
+On Windows, use `"command": "cmd"` and `"args": ["/c", "npx", "-y", "xbox-cli-mcp"]`.
+
+In Claude Desktop, open the config file from **Settings → Developer → Edit Config**. If you don't see that, use the app menu: **Developer → Open App Config File** (needed for the Microsoft Store version, which keeps its settings in a different folder). Add the `mcpServers` block next to the keys already in the file, then **Developer → Reload MCP Configuration** and start a new chat. The server shows up under **+ → Connectors**.
 
 ### From source
 
@@ -77,6 +84,41 @@ The server treats these commands as irreversible, following the CLI's [safety do
 - `game create`, `sandbox create`, `xbl business-partner create`, `xbl relying-party create`
 - `xbl web-service certificate create`, `xbl binding create|delete`, `playfab privacy export`
 - `xbl config publish` to RETAIL, CERT, CERT.DEBUG, ALL or HIDDEN, with `--scope title|account`, across sandboxes, or without an explicit `--sandbox-id`
+
+## Tested on a real account
+
+December 2026, Windows, Claude Desktop (Microsoft Store version), the XBOX CLI from `winget`, a personal Microsoft account with a free PlayFab title and no Partner Center seller.
+
+| Check | Result |
+| --- | --- |
+| Sign-in status and browser sign-in (`xbox_auth_status`, `xbox_auth_login`) | ✓ |
+| CLI help (`xbox_help`) | ✓ |
+| `xbox_classify` on `xbl config publish --sandbox-id RETAIL` | ✓ irreversible, needs `full`, command line shown with `--no-input` and no `--confirm` |
+| `xbox_change` with `sandbox create` and `confirm: true` in `read-only` mode | ✓ refused, see below |
+| Partner Center seller list without a seller | ✓ the CLI's HTTP 403 is passed on with its correlation id |
+| PlayFab `title-data get` without a Partner Center seller | ✓ |
+| PlayFab `title-data set` in `write` mode | ✓ written, and logged |
+
+What the agent got back when it tried to create a sandbox in `read-only` mode:
+
+```json
+{
+  "refused": true,
+  "changed": false,
+  "message": "Not allowed in 'read-only' mode: 'sandbox create' can't be undone by the CLI or in Partner Center.",
+  "kind": "irreversible",
+  "mode": "read-only",
+  "howToEnable": "The user can allow changes by restarting this server with XBOX_MCP_MODE=write (or full for irreversible commands)."
+}
+```
+
+The audit log entry for the PlayFab write:
+
+```json
+{"time":"2026-12-11T12:42:50.633Z","tool":"xbox_change","kind":"write","argv":["playfab","title-data","set","--key","test","--value","hello","--playfab-title-id","30F12","--confirm"],"summary":"first real write test","exitCode":0,"durationMs":1014}
+```
+
+Not tested yet: anything that needs a Partner Center seller (games, sandboxes, playtests, XBOX services configuration). Reports are welcome.
 
 ## Tools
 
