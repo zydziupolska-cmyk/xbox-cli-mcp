@@ -112,10 +112,19 @@ What the agent got back when it tried to create a sandbox in `read-only` mode:
 }
 ```
 
-The audit log entry for the PlayFab write:
+The audit log entry for the PlayFab write (one line in the file, shown here formatted):
 
 ```json
-{"time":"2026-12-11T12:42:50.633Z","tool":"xbox_change","kind":"write","argv":["playfab","title-data","set","--key","test","--value","hello","--playfab-title-id","30F12","--confirm"],"summary":"first real write test","exitCode":0,"durationMs":1014}
+{
+  "time": "2026-12-11T12:42:50.633Z",
+  "tool": "xbox_change",
+  "kind": "write",
+  "argv": ["playfab", "title-data", "set", "--key", "test", "--value", "hello",
+           "--playfab-title-id", "30F12", "--confirm"],
+  "summary": "first real write test",
+  "exitCode": 0,
+  "durationMs": 1014
+}
 ```
 
 Not tested yet: anything that needs a Partner Center seller (games, sandboxes, playtests, XBOX services configuration). Reports are welcome.
